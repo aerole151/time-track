@@ -1,0 +1,19 @@
+http://:8080 {
+  bind 127.0.0.1
+
+  root * C:/Sites/time-tracker
+  encode gzip zstd
+
+  handle /api/* {
+    reverse_proxy 127.0.0.1:4000 {
+      header_up X-Forwarded-Proto https
+      header_up X-Forwarded-Host {host}
+      header_up Host {host}
+    }
+  }
+
+  handle {
+    try_files {path} /index.html
+    file_server
+  }
+}

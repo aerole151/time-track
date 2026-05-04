@@ -54,7 +54,7 @@ export function SalesOrderSelectionPage() {
               state={{ salesOrder, department: currentDepartment }}
             >
               <strong>{salesOrder.sales_order_number}</strong>
-              <span>{salesOrder.job_name}</span>
+              <span>{salesOrder.customer_name}</span>
               <small>{salesOrder.customer_name}</small>
               <small className="list-item__cta">Tap to open this Sales Order</small>
             </Link>

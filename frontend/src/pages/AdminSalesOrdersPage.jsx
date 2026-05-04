@@ -7,6 +7,7 @@ import { Field } from "../components/Field";
 const defaultForm = {
   salesOrderNumber: "",
   customerName: "",
+  /** Kept when editing an existing order so we do not wipe job_name in the database. */
   jobName: "",
   status: "active",
   estimatedHours: ""
@@ -38,6 +39,7 @@ export function AdminSalesOrdersPage() {
     try {
       const payload = {
         ...form,
+        jobName: form.jobName ?? "",
         estimatedHours: form.estimatedHours ? Number(form.estimatedHours) : null
       };
 
@@ -64,9 +66,6 @@ export function AdminSalesOrdersPage() {
           </Field>
           <Field label="Customer">
             <input value={form.customerName} onChange={(event) => setForm({ ...form, customerName: event.target.value })} />
-          </Field>
-          <Field label="Job name">
-            <input value={form.jobName} onChange={(event) => setForm({ ...form, jobName: event.target.value })} />
           </Field>
           <Field label="Status">
             <select value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value })}>
@@ -119,7 +118,7 @@ export function AdminSalesOrdersPage() {
             >
               <strong>{salesOrder.sales_order_number}</strong>
               <span>
-                {salesOrder.job_name} - {salesOrder.status}
+                {salesOrder.customer_name} · {salesOrder.status}
               </span>
             </button>
           ))}

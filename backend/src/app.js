@@ -18,6 +18,10 @@ export function createApp() {
   const app = express();
   configurePassport();
 
+  if (env.trustProxy) {
+    app.set("trust proxy", 1);
+  }
+
   app.use(
     cors({
       origin: env.frontendUrl,
@@ -33,7 +37,8 @@ export function createApp() {
       rolling: true,
       cookie: {
         httpOnly: true,
-        sameSite: "lax",
+        sameSite: env.sessionCookieSameSite,
+        secure: env.sessionCookieSecure,
         maxAge: 1000 * 60 * 60 * 24 * 14
       },
       store: createSessionStore()
@@ -58,4 +63,3 @@ export function createApp() {
 
   return app;
 }
-

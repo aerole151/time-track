@@ -20,7 +20,7 @@ export async function createSalesOrder(payload, userId) {
     [
       payload.salesOrderNumber,
       payload.customerName,
-      payload.jobName,
+      (payload.jobName ?? "").trim(),
       payload.status,
       payload.estimatedHours ?? null,
       payload.status !== "archived",
@@ -43,7 +43,15 @@ export async function updateSalesOrder(id, payload) {
          updated_at = NOW()
      WHERE id = $1
      RETURNING id, sales_order_number, customer_name, job_name, status, estimated_hours, is_active`,
-    [id, payload.salesOrderNumber, payload.customerName, payload.jobName, payload.status, payload.estimatedHours ?? null, payload.status !== "archived"]
+    [
+      id,
+      payload.salesOrderNumber,
+      payload.customerName,
+      (payload.jobName ?? "").trim(),
+      payload.status,
+      payload.estimatedHours ?? null,
+      payload.status !== "archived"
+    ]
   );
 
   if (!result.rows[0]) {
@@ -183,4 +191,89 @@ export async function listProductionNumbersForSelection(salesOrderId, department
   );
 
   return result.rows;
+}
+
+async function assertSalesOrderAccessibleForDepartment(salesOrderId, departmentId) {
+  const result = await query(
+    `SELECT DISTINCT so.id
+     FROM sales_orders so
+     LEFT JOIN production_numbers pn ON pn.sales_order_id = so.id
+     LEFT JOIN production_number_departments pnd ON pnd.production_number_id = pn.id
+     LEFT JOIN departments d ON d.id = pnd.department_id
+     WHERE so.status = 'active'
+       AND so.is_active = TRUE
+       AND so.id = $1
+       AND (
+         d.id = $2
+         OR NOT EXISTS (
+           SELECT 1
+           FROM production_numbers pn2
+           INNER JOIN production_number_departments pnd2 ON pnd2.production_number_id = pn2.id
+           WHERE pn2.sales_order_id = so.id
+         )
+       )
+     LIMIT 1`,
+    [salesOrderId, departmentId]
+  );
+
+  if (!result.rows[0]) {
+    throw new HttpError(403, "Sales Order is not available for this department");
+  }
+}
+
+/**
+ * Employee adds a production number for the current sales order.
+ * Reuses the row if the same number already exists (unique per sales order) and ensures the
+ * employee's department is linked (e.g. FAB) in production_number_departments.
+ */
+export async function upsertEmployeeProductionNumber(payload, userId) {
+  const trimmed = String(payload.productionNumber || "").trim();
+  if (!trimmed) {
+    throw new HttpError(400, "Production number is required");
+  }
+
+  await assertSalesOrderAccessibleForDepartment(payload.salesOrderId, payload.departmentId);
+
+  const connection = await pool.connect();
+  try {
+    await connection.query("BEGIN");
+
+    const existing = await connection.query(
+      `SELECT id, sales_order_id, production_number, description, status, is_active
+       FROM production_numbers
+       WHERE sales_order_id = $1 AND production_number = $2`,
+      [payload.salesOrderId, trimmed]
+    );
+
+    let record;
+    let created = false;
+    if (existing.rows[0]) {
+      record = existing.rows[0];
+    } else {
+      const insertResult = await connection.query(
+        `INSERT INTO production_numbers (
+           sales_order_id, production_number, description, status, is_active, created_by
+         ) VALUES ($1, $2, $3, 'active', TRUE, $4)
+         RETURNING id, sales_order_id, production_number, description, status, is_active`,
+        [payload.salesOrderId, trimmed, "", userId]
+      );
+      record = insertResult.rows[0];
+      created = true;
+    }
+
+    await connection.query(
+      `INSERT INTO production_number_departments (production_number_id, department_id, created_by)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (production_number_id, department_id) DO NOTHING`,
+      [record.id, payload.departmentId, userId]
+    );
+
+    await connection.query("COMMIT");
+    return { productionNumber: record, created };
+  } catch (error) {
+    await connection.query("ROLLBACK");
+    throw error;
+  } finally {
+    connection.release();
+  }
 }

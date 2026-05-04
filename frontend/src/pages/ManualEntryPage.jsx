@@ -1,14 +1,14 @@
-import { useEffect, useState } from "react";
-import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { useLocation, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
 import { Field } from "../components/Field";
+import { NO_PN_TRACE_MIN_CHARS } from "../components/NoProductionNumberTracePanel";
 import { todayIso } from "../utils/time";
 
 export function ManualEntryPage() {
   const location = useLocation();
-  const navigate = useNavigate();
   const { departmentCode, salesOrderId } = useParams();
   const [searchParams] = useSearchParams();
   const [department, setDepartment] = useState(location.state?.department || null);
@@ -17,8 +17,21 @@ export function ManualEntryPage() {
   const [productionNumber, setProductionNumber] = useState(location.state?.productionNumber || null);
   const [minutes, setMinutes] = useState(60);
   const [entryDate, setEntryDate] = useState(todayIso());
+  const [notes, setNotes] = useState("");
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
+  const traceHydrated = useRef(false);
+
+  useEffect(() => {
+    if (traceHydrated.current) {
+      return;
+    }
+    traceHydrated.current = true;
+    const pnParam = searchParams.get("productionNumberId");
+    if (!pnParam && location.state?.noProductionNumberTraceNote) {
+      setNotes(location.state.noProductionNumberTraceNote);
+    }
+  }, [location.state, searchParams]);
 
   useEffect(() => {
     async function loadFallbackContext() {
@@ -67,18 +80,31 @@ export function ManualEntryPage() {
     setError("");
     setSaved(false);
 
+    const pid = productionNumberId || null;
+    const trimmedNotes = notes.trim();
+
+    if (!pid && trimmedNotes.length < NO_PN_TRACE_MIN_CHARS) {
+      setError(
+        `Describe the work and materials when there is no production number (at least ${NO_PN_TRACE_MIN_CHARS} characters).`
+      );
+      return;
+    }
+
     try {
       await api.post("/time-entries/manual", {
         departmentId: department.id,
         salesOrderId: salesOrder.id,
-        productionNumberId: productionNumberId || null,
+        productionNumberId: pid,
         minutes,
         entryDate,
-        notes: ""
+        notes: trimmedNotes
       });
       setSaved(true);
       window.setTimeout(() => {
-        navigate(`/app/department/${departmentCode}`);
+        localStorage.removeItem("selectedEmployee");
+        api.post("/auth/reset-kiosk", {}).finally(() => {
+          window.location.assign("/employee-selection");
+        });
       }, 350);
     } catch (requestError) {
       setError(requestError.message);
@@ -87,29 +113,49 @@ export function ManualEntryPage() {
 
   const productionNumberName = productionNumberId
     ? productionNumber?.production_number || "Loading Production Number"
-    : "No Production Number";
-  const productionNumberDescription = productionNumberId
-    ? productionNumber?.description || "Selected for this manual entry"
-    : "This manual entry will save without a Production Number";
+    : "No production number";
+
+  const subtitleParts = [salesOrder?.sales_order_number, salesOrder?.customer_name].filter(Boolean);
 
   return (
-    <Card title="Manual Entry" subtitle={`${salesOrder?.sales_order_number || ""} ${salesOrder?.job_name || ""}`}>
+    <Card title="Manual Entry" subtitle={subtitleParts.join(" · ") || "Log hours"}>
       <form className="stack" onSubmit={handleSubmit}>
         <div className="selected-banner">
           <div>
             <span className="selected-banner__label">Sales Order</span>
             <strong>{salesOrder?.sales_order_number || "Loading"}</strong>
-            <p>{salesOrder?.job_name || "Loading Sales Order details"}</p>
+            <p>{salesOrder?.customer_name || " "}</p>
           </div>
           <div>
             <span className="selected-banner__label">Production Number</span>
             <strong>{productionNumberName}</strong>
-            <p>{productionNumberDescription}</p>
+            <p>
+              {productionNumberId
+                ? productionNumber?.description || "Selected for this entry"
+                : "Enter hours and describe materials or work below."}
+            </p>
           </div>
         </div>
+
+        {!productionNumberId && (
+          <Field label="Work description & materials">
+            <textarea
+              className="manual-entry__notes"
+              rows={5}
+              value={notes}
+              onChange={(event) => setNotes(event.target.value)}
+              placeholder="What are you building? List materials, parts, or why there is no production number yet."
+              required
+            />
+            <p className="manual-entry__notes-help">
+              This note is saved with your hours so the team can trace work without a production number.
+            </p>
+          </Field>
+        )}
+
         <Field label="Hours worked">
           <div className="quick-hours">
-            {[30, 60, 120, 240].map((value) => (
+            {[60, 120, 240, 480].map((value) => (
               <button
                 key={value}
                 type="button"

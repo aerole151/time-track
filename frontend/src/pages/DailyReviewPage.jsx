@@ -41,7 +41,9 @@ export function DailyReviewPage({ user }) {
         submissionDate: date
       });
       setMessage("Day submitted.");
-      loadEntries(date);
+      localStorage.removeItem("selectedEmployee");
+      await api.post("/auth/reset-kiosk", {});
+      window.location.assign("/employee-selection");
     } catch (requestError) {
       setError(requestError.message);
     }

@@ -1,6 +1,5 @@
 import { Link } from "react-router-dom";
 import { Card } from "../components/Card";
-import { NavTabs } from "../components/NavTabs";
 
 function AdminActionCard({ to, code, title, description }) {
   return (
@@ -20,16 +19,14 @@ function AdminActionCard({ to, code, title, description }) {
 export function AdminDashboardPage() {
   return (
     <div className="flex flex-col gap-4">
-      <NavTabs
-        items={[
-          { to: "/admin", label: "Overview" },
-          { to: "/admin/sales-orders", label: "Sales Orders" },
-          { to: "/admin/production-numbers", label: "Production Numbers" },
-          { to: "/reports", label: "Reports" }
-        ]}
-      />
       <Card title="Admin" subtitle="Add and manage the records workers use">
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <AdminActionCard
+            to="/admin/employees"
+            code="EMP"
+            title="Manage Employees"
+            description="Add employees and assign departments"
+          />
           <AdminActionCard
             to="/admin/sales-orders"
             code="SO"

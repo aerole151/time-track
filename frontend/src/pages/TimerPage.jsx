@@ -99,7 +99,9 @@ export function TimerPage() {
       });
       setRunningEntry(null);
       setSeconds(0);
-      navigate(`/app/department/${departmentCode}`);
+      localStorage.removeItem("selectedEmployee");
+      await api.post("/auth/reset-kiosk", {});
+      window.location.assign("/employee-selection");
     } catch (requestError) {
       setError(requestError.message);
     }
@@ -107,7 +109,7 @@ export function TimerPage() {
 
   return (
     <div className="stack">
-      <Card title={salesOrder?.sales_order_number || "Timer"} subtitle={salesOrder?.job_name}>
+      <Card title={salesOrder?.sales_order_number || "Timer"} subtitle={salesOrder?.customer_name || ""}>
         <div className="stack stack--center">
           <p className="timer-display">{timerText}</p>
           <p className="muted">{productionNumber?.production_number || "No Production Number selected"}</p>

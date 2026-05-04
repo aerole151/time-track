@@ -1,41 +1,45 @@
 import { useState } from "react";
-import { api, API_BASE_URL } from "../api/client";
+import { useNavigate } from "react-router-dom";
+import { api } from "../api/client";
 import { BrandLogo } from "../components/BrandLogo";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
 import { Field } from "../components/Field";
 
-const demoEmails = [
-  "admin@company.com",
-  "supervisor@company.com",
-  "fab1@company.com",
-  "weld1@company.com",
-  "electrical1@company.com",
-  "engine1@company.com"
-];
-
 export function LoginPage({ onLoggedIn }) {
-  const [email, setEmail] = useState(demoEmails[2]);
+  const navigate = useNavigate();
+  const [mode, setMode] = useState("employee"); // "employee" or "admin"
+  const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
 
-  async function handleDemoLogin(event) {
+  async function handleLogin(event) {
     event.preventDefault();
     setError("");
+    setIsLoading(true);
 
     try {
-      const response = await api.post("/auth/demo-login", { email });
-      onLoggedIn(response.user);
+      if (mode === "admin") {
+        const response = await api.post("/auth/login", { password });
+        onLoggedIn(response.user);
+      } else {
+        // Employee login
+        const response = await api.post("/auth/login", { password });
+        onLoggedIn(response.user);
+      }
     } catch (loginError) {
       setError(loginError.message);
+    } finally {
+      setIsLoading(false);
     }
   }
 
   return (
     <div className="auth-page">
-      <Card>
+      <Card className="auth-card">
         <div className="stack">
           <div className="login-hero">
-          <BrandLogo />
+            <BrandLogo />
             <div className="login-hero__copy">
               <p className="eyebrow">Production Hours Tracker</p>
               <h1 className="login-hero__title">Fast daily time entry for the shop floor</h1>
@@ -44,24 +48,46 @@ export function LoginPage({ onLoggedIn }) {
               </p>
             </div>
           </div>
-          <p className="lede">
-            For production use, sign in with your company Google Workspace account. Demo login is included for local setup.
-          </p>
-          <a className="button button--primary button--block" href={`${API_BASE_URL}/api/auth/google`}>
-            Sign in with Google Workspace
-          </a>
-          <form className="stack" onSubmit={handleDemoLogin}>
-            <Field label="Demo account">
-              <select value={email} onChange={(event) => setEmail(event.target.value)}>
-                {demoEmails.map((value) => (
-                  <option key={value} value={value}>
-                    {value}
-                  </option>
-                ))}
-              </select>
+
+          <div style={{ display: "flex", gap: "0.5rem", marginBottom: "1rem" }}>
+            <Button
+              type="button"
+              variant={mode === "employee" ? "primary" : "secondary"}
+              onClick={() => {
+                setMode("employee");
+                setError("");
+              }}
+              block
+            >
+              Employee
+            </Button>
+            <Button
+              type="button"
+              variant={mode === "admin" ? "primary" : "secondary"}
+              onClick={() => {
+                setMode("admin");
+                setError("");
+              }}
+              block
+            >
+              Admin
+            </Button>
+          </div>
+
+          <form className="stack" onSubmit={handleLogin}>
+            <Field label={mode === "admin" ? "Admin Code" : "Password"}>
+              <input
+                type="password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                placeholder={mode === "admin" ? "Enter admin code" : "Enter password"}
+                disabled={isLoading}
+                autoFocus
+              />
             </Field>
-            <Button type="submit" variant="secondary" block>
-              Demo login
+
+            <Button type="submit" variant="primary" block disabled={isLoading}>
+              {isLoading ? "Signing in..." : "Sign in"}
             </Button>
             {error && <p className="error-text">{error}</p>}
           </form>

@@ -35,7 +35,13 @@ export async function listReportSalesOrders(status) {
 }
 
 export async function getSalesOrderReport(salesOrderId, date = toEntryDate()) {
-  const [summaryResult, byProductionNumberResult, byDepartmentResult, byEmployeeResult] = await Promise.all([
+  const [
+    summaryResult,
+    byProductionNumberResult,
+    byDepartmentResult,
+    byEmployeeResult,
+    employeeEntryResult
+  ] = await Promise.all([
     query(
       `SELECT so.id, so.sales_order_number, so.customer_name, so.job_name, so.estimated_hours,
               COALESCE(SUM(CASE WHEN te.entry_date = $2 THEN te.minutes END), 0) / 60.0 AS hours_today,
@@ -65,17 +71,64 @@ export async function getSalesOrderReport(salesOrderId, date = toEntryDate()) {
       [salesOrderId]
     ),
     query(
-      `SELECT u.full_name AS label, COALESCE(SUM(te.minutes), 0) / 60.0 AS hours
+      `SELECT u.id AS user_id, u.full_name AS label, COALESCE(SUM(te.minutes), 0) / 60.0 AS hours
        FROM time_entries te
        INNER JOIN users u ON u.id = te.user_id
        WHERE te.sales_order_id = $1
-       GROUP BY u.full_name
+       GROUP BY u.id, u.full_name
        ORDER BY u.full_name`,
+      [salesOrderId]
+    ),
+    query(
+      `SELECT te.id,
+              te.user_id,
+              te.entry_date,
+              te.minutes,
+              te.entry_method,
+              te.status,
+              te.notes,
+              d.name AS department_name,
+              COALESCE(pn.production_number, 'Unassigned') AS production_number
+       FROM time_entries te
+       INNER JOIN users u ON u.id = te.user_id
+       INNER JOIN departments d ON d.id = te.department_id
+       LEFT JOIN production_numbers pn ON pn.id = te.production_number_id
+       WHERE te.sales_order_id = $1
+       ORDER BY u.full_name, te.entry_date DESC, te.created_at DESC`,
       [salesOrderId]
     )
   ]);
 
   const summary = summaryResult.rows[0] || null;
+  const entriesByEmployee = employeeEntryResult.rows.reduce((employeeMap, entry) => {
+    const employeeDates = employeeMap.get(entry.user_id) || new Map();
+    const entryDate =
+      typeof entry.entry_date === "string"
+        ? entry.entry_date
+        : entry.entry_date?.toISOString().slice(0, 10);
+    const dateBucket = employeeDates.get(entryDate) || {
+      date: entryDate,
+      hours: 0,
+      entries: []
+    };
+
+    const hours = Number(entry.minutes || 0) / 60;
+    dateBucket.hours += hours;
+    dateBucket.entries.push({
+      id: entry.id,
+      hours,
+      minutes: entry.minutes,
+      entry_method: entry.entry_method,
+      status: entry.status,
+      notes: entry.notes,
+      department_name: entry.department_name,
+      production_number: entry.production_number
+    });
+
+    employeeDates.set(entryDate, dateBucket);
+    employeeMap.set(entry.user_id, employeeDates);
+    return employeeMap;
+  }, new Map());
 
   return {
     summary: summary
@@ -89,7 +142,14 @@ export async function getSalesOrderReport(salesOrderId, date = toEntryDate()) {
       : null,
     byProductionNumber: byProductionNumberResult.rows,
     byDepartment: byDepartmentResult.rows,
-    byEmployee: byEmployeeResult.rows
+    byEmployee: byEmployeeResult.rows.map((employee) => ({
+      ...employee,
+      userId: employee.user_id,
+      dates: Array.from(entriesByEmployee.get(employee.user_id)?.values() || []).map((entryDate) => ({
+        ...entryDate,
+        hours: Number(entryDate.hours.toFixed(2))
+      }))
+    }))
   };
 }
 

@@ -1,27 +1,23 @@
 import { Router } from "express";
 import passport from "passport";
-import { demoLoginSchema } from "./auth.schemas.js";
+import { loginSchema, selectEmployeeSchema } from "./auth.schemas.js";
 import {
-  authFailureHandler,
-  authSuccessHandler,
-  demoLoginHandler,
+  loginHandler,
   getCurrentUserHandler,
-  logoutHandler
+  logoutHandler,
+  selectEmployeeHandler,
+  resetToKioskHandler
 } from "./auth.controller.js";
 import { validate } from "../../middleware/validate.js";
+import { requireAuth } from "../../middleware/auth.js";
 
 const router = Router();
 
 router.get("/me", getCurrentUserHandler);
-router.post("/demo-login", validate(demoLoginSchema), demoLoginHandler);
+router.post("/login", validate(loginSchema), loginHandler);
 router.post("/logout", logoutHandler);
-router.get("/google", passport.authenticate("google", { scope: ["profile", "email"] }));
-router.get(
-  "/google/callback",
-  passport.authenticate("google", { failureRedirect: "/api/auth/failure", session: true }),
-  authSuccessHandler
-);
-router.get("/failure", authFailureHandler);
+router.post("/select-employee", requireAuth, validate(selectEmployeeSchema), selectEmployeeHandler);
+router.post("/reset-kiosk", requireAuth, resetToKioskHandler);
 
 export default router;
 
